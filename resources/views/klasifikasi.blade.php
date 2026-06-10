@@ -28,7 +28,7 @@
                     </h2>
 
                     <p class="mb-0">
-                        Implementasi Metode Klasifikasi Naive Bayes
+                        Implementasi Metode Klasifikasi Decision Tree
                     </p>
 
                 </div>
@@ -39,7 +39,7 @@
 
                     <div class="row mb-4">
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
 
                             <div class="card border-success">
                                 <div class="card-body text-center">
@@ -49,7 +49,7 @@
                                     </h6>
 
                                     <h3>
-                                        {{ $totalTraining ?? 500 }}
+                                        {{ $totalTraining ?? 0 }}
                                     </h3>
 
                                     <small>
@@ -61,7 +61,7 @@
 
                         </div>
 
-                        <div class="col-md-6">
+                        <div class="col-md-4">
 
                             <div class="card border-info">
                                 <div class="card-body text-center">
@@ -71,11 +71,33 @@
                                     </h6>
 
                                     <h3>
-                                        Naive Bayes
+                                        Decision Tree
                                     </h3>
 
                                     <small>
-                                        Classification
+                                        ID3 Algorithm
+                                    </small>
+
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <div class="col-md-4">
+
+                            <div class="card border-warning">
+                                <div class="card-body text-center">
+
+                                    <h6 class="text-warning">
+                                        Akurasi
+                                    </h6>
+
+                                    <h3>
+                                        {{ number_format($accuracy ?? 0, 2) }}%
+                                    </h3>
+
+                                    <small>
+                                        Model Accuracy
                                     </small>
 
                                 </div>
@@ -198,7 +220,7 @@
 
                 <div class="card-footer text-center text-muted">
 
-                    Data Mining - Classification using Naive Bayes
+                    Data Mining - Classification using Decision Tree
 
                 </div>
 
@@ -241,17 +263,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <hr>
 
                 <p>
-                    Probabilitas Ya :
-                    <strong>
-                        {{ round(session('prob_ya',0) * 100,2) }}%
-                    </strong>
-                </p>
-
-                <p>
-                    Probabilitas Tidak :
-                    <strong>
-                        {{ round(session('prob_tidak',0) * 100,2) }}%
-                    </strong>
+                    Metode klasifikasi Decision Tree telah memproses data testing Anda berdasarkan pola dari data historis mahasiswa.
                 </p>
 
             </div>
