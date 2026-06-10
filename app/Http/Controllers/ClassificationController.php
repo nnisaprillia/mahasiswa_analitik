@@ -4,14 +4,55 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use App\Models\Mahasiswa;
+use App\Services\KNN;
 
 class ClassificationController extends Controller
 {
+    private $knn;
+
+    public function __construct()
+    {
+        $this->knn = new KNN(3); // Using K=3
+    }
+
+    private function prepareData($data)
+    {
+        $result = [];
+        foreach ($data as $m) {
+            $result[] = [
+                'ipk' => (float)$m->ipk,
+                'kehadiran' => (float)$m->kehadiran,
+                'sks_lulus' => (float)$m->sks_lulus,
+                'status_kerja' => $m->status_kerja == 'Ya' ? 1 : 0,
+                'tepat_waktu' => $m->tepat_waktu
+            ];
+        }
+        return $result;
+    }
+
     public function index()
     {
         $totalTraining = Mahasiswa::count();
+        $accuracy = 0;
 
-        return view('klasifikasi', compact('totalTraining'));
+        if ($totalTraining > 0) {
+            $allData = Mahasiswa::all();
+            $prepared = $this->prepareData($allData);
+
+            // Simple split for accuracy calculation: 80% train, 20% test
+            shuffle($prepared);
+            $splitIndex = (int)(count($prepared) * 0.8);
+            $trainData = array_slice($prepared, 0, $splitIndex);
+            $testData = array_slice($prepared, $splitIndex);
+
+            if (!empty($trainData) && !empty($testData)) {
+                $features = ['ipk', 'kehadiran', 'sks_lulus', 'status_kerja'];
+                $this->knn->train($trainData, $features);
+                $accuracy = $this->knn->calculateAccuracy($testData, $features);
+            }
+        }
+
+        return view('klasifikasi', compact('totalTraining', 'accuracy'));
     }
 
     public function predict(Request $request)
@@ -23,130 +64,28 @@ class ClassificationController extends Controller
             'status_kerja' => 'required'
         ]);
 
-        $total = Mahasiswa::count();
-
-        $totalYa = Mahasiswa::where('tepat_waktu', 'Ya')->count();
-        $totalTidak = Mahasiswa::where('tepat_waktu', 'Tidak')->count();
+        $allData = Mahasiswa::all();
+        $total = $allData->count();
 
         if ($total == 0) {
             return redirect()->back()
                 ->with('error', 'Data training tidak ditemukan.');
         }
 
-        $pYa = $totalYa / $total;
-        $pTidak = $totalTidak / $total;
+        $prepared = $this->prepareData($allData);
+        $features = ['ipk', 'kehadiran', 'sks_lulus', 'status_kerja'];
+        $this->knn->train($prepared, $features);
 
-        /*
-        |--------------------------------------------------------------------------
-        | KATEGORISASI DATA TESTING
-        |--------------------------------------------------------------------------
-        */
+        $sample = [
+            'ipk' => (float)$request->ipk,
+            'kehadiran' => (float)$request->kehadiran,
+            'sks_lulus' => (float)$request->sks_lulus,
+            'status_kerja' => $request->status_kerja == 'Ya' ? 1 : 0
+        ];
 
-        $ipkTinggi = $request->ipk >= 3;
-        $hadirTinggi = $request->kehadiran >= 80;
-        $sksTinggi = $request->sks_lulus >= 110;
-
-        /*
-        |--------------------------------------------------------------------------
-        | PROBABILITAS IPK
-        |--------------------------------------------------------------------------
-        */
-
-        $ipkYa = Mahasiswa::where('tepat_waktu', 'Ya')
-            ->where('ipk', $ipkTinggi ? '>=' : '<', 3)
-            ->count();
-
-        $ipkTidak = Mahasiswa::where('tepat_waktu', 'Tidak')
-            ->where('ipk', $ipkTinggi ? '>=' : '<', 3)
-            ->count();
-
-        /*
-        |--------------------------------------------------------------------------
-        | PROBABILITAS KEHADIRAN
-        |--------------------------------------------------------------------------
-        */
-
-        $hadirYa = Mahasiswa::where('tepat_waktu', 'Ya')
-            ->where('kehadiran', $hadirTinggi ? '>=' : '<', 80)
-            ->count();
-
-        $hadirTidak = Mahasiswa::where('tepat_waktu', 'Tidak')
-            ->where('kehadiran', $hadirTinggi ? '>=' : '<', 80)
-            ->count();
-
-        /*
-        |--------------------------------------------------------------------------
-        | PROBABILITAS SKS
-        |--------------------------------------------------------------------------
-        */
-
-        $sksYa = Mahasiswa::where('tepat_waktu', 'Ya')
-            ->where('sks_lulus', $sksTinggi ? '>=' : '<', 110)
-            ->count();
-
-        $sksTidak = Mahasiswa::where('tepat_waktu', 'Tidak')
-            ->where('sks_lulus', $sksTinggi ? '>=' : '<', 110)
-            ->count();
-
-        /*
-        |--------------------------------------------------------------------------
-        | STATUS KERJA
-        |--------------------------------------------------------------------------
-        */
-
-        $kerjaYa = Mahasiswa::where('tepat_waktu', 'Ya')
-            ->where('status_kerja', $request->status_kerja)
-            ->count();
-
-        $kerjaTidak = Mahasiswa::where('tepat_waktu', 'Tidak')
-            ->where('status_kerja', $request->status_kerja)
-            ->count();
-
-        /*
-        |--------------------------------------------------------------------------
-        | LAPLACE SMOOTHING
-        |--------------------------------------------------------------------------
-        */
-
-        $pIpkYa = ($ipkYa + 1) / ($totalYa + 2);
-        $pIpkTidak = ($ipkTidak + 1) / ($totalTidak + 2);
-
-        $pHadirYa = ($hadirYa + 1) / ($totalYa + 2);
-        $pHadirTidak = ($hadirTidak + 1) / ($totalTidak + 2);
-
-        $pSksYa = ($sksYa + 1) / ($totalYa + 2);
-        $pSksTidak = ($sksTidak + 1) / ($totalTidak + 2);
-
-        $pKerjaYa = ($kerjaYa + 1) / ($totalYa + 2);
-        $pKerjaTidak = ($kerjaTidak + 1) / ($totalTidak + 2);
-
-        /*
-        |--------------------------------------------------------------------------
-        | NAIVE BAYES
-        |--------------------------------------------------------------------------
-        */
-
-        $probYa =
-            $pYa *
-            $pIpkYa *
-            $pHadirYa *
-            $pSksYa *
-            $pKerjaYa;
-
-        $probTidak =
-            $pTidak *
-            $pIpkTidak *
-            $pHadirTidak *
-            $pSksTidak *
-            $pKerjaTidak;
-
-        $hasil = $probYa > $probTidak
-            ? 'Ya'
-            : 'Tidak';
+        $hasil = $this->knn->predict($sample, $features);
 
         return redirect('/')
-            ->with('prediction', $hasil)
-            ->with('prob_ya', $probYa)
-            ->with('prob_tidak', $probTidak);
+            ->with('prediction', $hasil);
     }
 }
